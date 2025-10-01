@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Roleta - Ganhe até R$100</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;max-width:900px;margin:24px auto;padding:12px;color:#111;}
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:22px}
+    .box{border:1px solid #ddd;padding:12px;border-radius:8px;margin-bottom:12px}
+    label{display:block;margin-top:8px}
+    input[type=text],input[type=email]{width:100%;padding:8px;margin-top:6px;border-radius:6px;border:1px solid #ccc}
+    button{padding:10px 14px;border-radius:8px;border:0;background:#2b7bff;color:white;cursor:pointer}
+    button:disabled{opacity:.6;cursor:default}
+    .prize{font-weight:700;color:#088d08;font-size:20px}
+    .log{background:#fafafa;padding:8px;border-radius:6px;max-height:200px;overflow:auto;font-size:14px}
+    .small{font-size:13px;color:#555}
+  </style>
+</head>
+<body>
+  <header>
+    <img src="https://img.icons8.com/fluency/48/000000/wheel-of-fortune.png" alt="roleta" />
+    <div>
+      <h1>Roleta de Prêmios — Ganhe até R$100</h1>
+      <div class="small">Deposite via Pix e ganhe giros. Você credita seus giros enviando comprovante (manual).</div>
+    </div>
+  </header>
+
+  <section class="box">
+    <h2>1) Sua conta</h2>
+    <label>Seu e-mail (use o mesmo do comprovante Pix)</label>
+    <input id="email" type="email" placeholder="seu@exemplo.com" />
+    <div style="margin-top:10px">
+      <strong>Saldo de giros:</strong> <span id="spins">0</span> <button id="add-demo">+2 giros (demo)</button>
+    </div>
+    <div class="small" style="margin-top:8px">Obs: No lançamento, você receberá os giros manualmente após enviar comprovante via formulário (link abaixo).</div>
+  </section>
+
+  <section class="box">
+    <h2>2) Depósito (PIX)</h2>
+    <div class="small" style="margin-bottom:8px">Chave Pix: <strong>seu-pix@exemplo.com</strong> — (substitua pela sua chave real)</div>
+    <ol>
+      <li>Pague via Pix o valor desejado.</li>
+      <li>Preencha o formulário de envio de comprovante (link): <a href="https://forms.gle/SEU-FORM" target="_blank">Enviar comprovante</a></li>
+      <li>Você receberá confirmação por e-mail/WhatsApp quando eu creditar seus giros.</li>
+    </ol>
+    <div class="small" style="margin-top:8px">Sugestão de conversão: R$1 = 1 giro. (Você decide)</div>
+  </section>
+
+  <section class="box">
+    <h2>3) Gire a roleta</h2>
+    <div class="small">Prêmios disponíveis: R$1, R$2, R$5, R$10, R$20, R$50, R$100</div>
+    <div style="margin-top:10px">
+      <button id="spinBtn">Girar</button>
+      <button id="resetBtn" style="margin-left:8px">Resetar saldo local</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <div>Resultado: <span class="prize" id="result">—</span></div>
+    </div>
+
+    <div style="margin-top:12px">
+      <strong>Histórico (local):</strong>
+      <div class="log" id="log">Nenhum giro ainda.</div>
+    </div>
+  </section>
+
+  <section class="box small">
+    <strong>Atenção (importante):</strong>
+    <ul>
+      <li>Este é um MVP sem backend. Verifique/garanta seus giros via o comprovante Pix no formulário.</li>
+      <li>Fraudes e divergências serão resolvidas manualmente após análise do comprovante.</li>
+      <li>Se a plataforma crescer, será necessária automação e formalização legal.</li>
+    </ul>
+  </section>
+
+<script>
+/* ====== CONFIGURAÇÃO DE PRÊMIOS E PROBABILIDADES ======
+   Formato: {label: "R$1", value: 1, weight: 40} -> weight = probabilidade relativa
+*/
+const PRIZES = [
+  {label:"R$1", value:1, weight:40},
+  {label:"R$2", value:2, weight:25},
+  {label:"R$5", value:5, weight:15},
+  {label:"R$10", value:10, weight:10},
+  {label:"R$20", value:20, weight:6},
+  {label:"R$50", value:50, weight:3},
+  {label:"R$100", value:100, weight:1}
+];
+
+function weightedPick(arr) {
+  const total = arr.reduce((s,it)=>s+it.weight,0);
+  let r = Math.random()*total;
+  for (let i=0;i<arr.length;i++){
+    r -= arr[i].weight;
+    if (r <= 0) return arr[i];
+  }
+  return arr[arr.length-1];
+}
+
+/* ====== Gerenciamento de spins (localStorage simples) ====== */
+const SPIN_KEY_PREFIX = 'roleta_spins_for_'; // + email
+const LOG_KEY_PREFIX = 'roleta_log_for_';
+
+function getEmail() { return document.getElementById('email').value.trim().toLowerCase(); }
+function getSpinKey(email){ return SPIN_KEY_PREFIX + email; }
+function getLogKey(email){ return LOG_KEY_PREFIX + email; }
+
+function getSpins(email){
+  if(!email) return 0;
+  return Number(localStorage.getItem(getSpinKey(email))||0);
+}
+function setSpins(email,n){
+  localStorage.setItem(getSpinKey(email), String(n));
+  renderSpins(email);
+}
+function addSpins(email,n){
+  setSpins(email, getSpins(email)+n);
+}
+function addLog(email, entry){
+  if(!email) return;
+  const key = getLogKey(email);
+  const arr = JSON.parse(localStorage.getItem(key)||'[]');
+  arr.unshift({time: new Date().toISOString(), text: entry});
+  localStorage.setItem(key, JSON.stringify(arr.slice(0,200)));
+  renderLog(email);
+}
+function getLog(email){
+  return JSON.parse(localStorage.getItem(getLogKey(email))||'[]');
+}
+
+/* ====== UI ====== */
+const spinsEl = document.getElementById('spins');
+const spinBtn = document.getElementById('spinBtn');
+const resultEl = document.getElementById('result');
+const logEl = document.getElementById('log');
+const addDemo = document.getElementById('add-demo');
+const resetBtn = document.getElementById('resetBtn');
+
+function renderSpins(email){
+  spinsEl.textContent = getSpins(email);
+  spinBtn.disabled = !email || getSpins(email) <= 0;
+}
+function renderLog(email){
+  const arr = getLog(email);
+  if(arr.length===0){ logEl.textContent = 'Nenhum giro ainda.'; return; }
+  logEl.innerHTML = arr.map(it=>`<div>${new Date(it.time).toLocaleString()} — ${it.text}</div>`).join('');
+}
+
+/* eventos */
+document.getElementById('email').addEventListener('input', e=>{
+  const email = getEmail();
+  renderSpins(email);
+  renderLog(email);
+  resultEl.textContent = '—';
+});
+
+addDemo.addEventListener('click', ()=>{
+  const email = getEmail();
+  if(!email){ alert('Digite seu e-mail primeiro (use o mesmo do comprovante).'); return; }
+  addSpins(email, 2);
+  addLog(email, 'Créditos demo +2');
+  alert('2 giros adicionados ao seu e-mail (apenas demo).');
+});
+
+spinBtn.addEventListener('click', ()=>{
+  const email = getEmail();
+  if(!email){ alert('Digite seu e-mail primeiro (use o mesmo do comprovante).'); return; }
+  let spins = getSpins(email);
+  if(spins <= 0){ alert('Saldo de giros insuficiente. Deposite via Pix e envie comprovante.'); return; }
+  // escolhe prêmio
+  const winner = weightedPick(PRIZES);
+  // decrementa spin
+  setSpins(email, spins-1);
+  // registra resultado (auditável local)
+  addLog(email, `Giro — ganhou ${winner.label}`);
+  resultEl.textContent = winner.label;
+  // opcional: aqui você poderia desencadear notificação de servidor para creditar saldo real (não implementado)
+  // dica: salve também créditos em um campo de "saldo em R$" na planilha admin se for creditar como saldo real
+});
+
+/* reset local (apenas localStorage) */
+resetBtn.addEventListener('click', ()=>{
+  const email = getEmail();
+  if(!email){ alert('Digite seu e-mail para resetar os dados locais associados.'); return; }
+  if(!confirm('Resetar saldo e histórico local para este e-mail?')) return;
+  localStorage.removeItem(getSpinKey(email));
+  localStorage.removeItem(getLogKey(email));
+  renderSpins(email);
+  renderLog(email);
+});
+
+/* inicialização */
+renderSpins('');
+logEl.textContent = 'Nenhum giro ainda.';
+</script>
+</body>
+</html>
